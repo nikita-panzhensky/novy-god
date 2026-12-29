@@ -431,6 +431,8 @@ html.badge #ctrl{padding-bottom:calc(.7rem + 58px + env(safe-area-inset-bottom,0
   <div class="row"><button class="btn2" id="offB">Скачать весь вечер</button></div>
   <h3>Фотографии в игре «Что общего?»</h3>
   <p class="credits" id="phc"></p>
+  <h3>Статистика</h3>
+  <p class="credits">Считаем заходы и какие игры открывают. Имена гостей остаются на вашем устройстве.</p>
   <div class="row"><button class="btn2 hot" id="sheetClose">Готово</button></div>
 </div></div>
 <div id="toast" role="status" hidden></div>
@@ -1144,6 +1146,18 @@ function cdSet(id,l){const el=document.getElementById(id);if(!el)return;const s=
 /* ===== Состояние ===== */
 let S={screen:'setup',g:0,step:0,sub:{},names:['Мама','Папа','Аня','Бабушка Валя'],sample:true,goals:{},done:[],qOrder:null,pOrder:null,sOrder:null,lead:{},tz:'',music:true,sound:true,demo:0,seen:false};
 const KEY='vzs-v3';
+/* ===== Счётчик: только случайный номер устройства и название события, без имён ===== */
+const hit=(()=>{const U='https://pbluepjohqxoneerbwne.supabase.co/rest/v1/events',K='sb_publishable_5JpWtW7cqOBnb4aJp09N0Q_161CnYPE';
+ if(!/\.github\.io$/.test(location.host))return()=>{};
+ const id=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+ const mem=(st,k)=>{try{let v=st().getItem(k);if(!v){v=id();st().setItem(k,v)}return v}catch(e){return id()}};
+ let off=false,q;try{q=new URLSearchParams(location.search);if(q.get('me')==='1')localStorage.setItem('vzs-me','1');if(q.get('me')==='0')localStorage.removeItem('vzs-me');off=!!localStorage.getItem('vzs-me')}catch(e){}
+ if(off||navigator.webdriver)return()=>{};
+ const vid=mem(()=>localStorage,'vzs-vid'),sid=mem(()=>sessionStorage,'vzs-sid'),w=Math.min(screen.width,screen.height),dev=matchMedia('(pointer:coarse)').matches?(w<600?'phone':'tablet'):'big';
+ let src='';try{src=(q&&q.get('s'))||(document.referrer?new URL(document.referrer).host:'');if(src===location.host)src=''}catch(e){}
+ let sent={};try{sent=JSON.parse(sessionStorage.getItem('vzs-hit')||'{}')}catch(e){}
+ return(ev,g)=>{try{const k=ev+(g||'');if(sent[k])return;sent[k]=1;try{sessionStorage.setItem('vzs-hit',JSON.stringify(sent))}catch(e){}
+  fetch(U,{method:'POST',keepalive:true,headers:{apikey:K,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({vid,sid,ev,g:g||null,dev,src:src.slice(0,60)||null})}).catch(()=>{})}catch(e){}}})();
 const save=()=>{try{const c=Object.assign({},S);delete c.demo;localStorage.setItem(KEY,JSON.stringify(c))}catch(e){}};
 const load=()=>{try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&Array.isArray(d.names)&&Array.isArray(d.done))Object.assign(S,d)}catch(e){}};
 const shuffle=n=>{const a=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
@@ -1159,9 +1173,9 @@ B.addEventListener('click',()=>{sfx('tap');backFn()});
 
 function go(d){const L=cur().steps.length;S.step+=d;S.sub={};if(d>0)sfx('sparkle');
  if(S.step<0){S.screen='menu';S.step=0}
- else if(S.step>=L){if(!S.done.includes(cur().id)){S.done.push(cur().id);S.justDone=cur().id}S.screen='menu';S.step=0}
+ else if(S.step>=L){if(S.g<GAMES.length)hit('done',cur().id);if(!S.done.includes(cur().id)){S.done.push(cur().id);S.justDone=cur().id}S.screen='menu';S.step=0}
  render();stage.scrollTop=0}
-function startGame(g){S.g=g;S.step=0;S.sub={};S.screen='game';chapter(cur());render();stage.scrollTop=0}
+function startGame(g){S.g=g;S.step=0;S.sub={};S.screen='game';if(g<GAMES.length)hit('game',cur().id);chapter(cur());render();stage.scrollTop=0}
 
 function bar(){const w=$('#where'),pr=$('#prog i');
  if(S.screen==='game'){const L=cur().steps.length;w.textContent=cur().title;pr.style.width=((S.step+1)/L*100)+'%'}
@@ -1224,7 +1238,7 @@ function rSetup(){
   if(S.names.includes(v)){toast('Такое имя уже есть');return}
   S.names.push(v);sfx('chime');render();$('#nameIn').focus()});
  stage.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{S.names.splice(+b.dataset.i,1);S.sample=false;render()});
- ctrl({noBack:true,next:'Начать вечер',onNext:()=>{if(S.names.length<2){toast('Добавьте хотя бы двоих');return}S.sample=false;S.screen=S.seen?'menu':'welcome';render()}})}
+ ctrl({noBack:true,next:'Начать вечер',onNext:()=>{if(S.names.length<2){toast('Добавьте хотя бы двоих');return}S.sample=false;hit('start');S.screen=S.seen?'menu':'welcome';render()}})}
 
 function rWelcome(){
  const h=S.helper,has=h!=null&&h<S.names.length;
@@ -1235,7 +1249,7 @@ function rWelcome(){
  stage.querySelectorAll('.pickg .g').forEach(b=>b.onclick=()=>{S.helper=+b.dataset.i;sfx('chime');save();rWelcome();playClip()});
  ctrl({back:'Гости',onBack:()=>{S.screen='setup';render()},next:has?'К играм':'Пропустить',onNext:()=>{S.seen=true;S.screen='menu';render()}})}
 
-const SHR=['Угадайте фильм','Что ждёт вас в 2027-м','Песня по минусовке','Три факта, одно событие','Голосуем руками','Итоги года и спасибо'];
+const SHR=['Угадайте фильм','Что ждёт вас в 2027‑м','Песня по минусовке','Три факта, одно событие','Голосуем руками','Итоги года и спасибо'];
 /* шесть огней вечера: гирлянда до конверта */
 const six=()=>{const W=600,y=x=>8+22*4*(x/W)*(1-x/W)*.5;let p='M0 8';for(let x=10;x<=W;x+=10)p+=`L${x} ${y(x).toFixed(1)}`;
  return `<svg class="fl6" viewBox="0 0 600 44" preserveAspectRatio="xMidYMid meet" aria-hidden="true"><path d="${p}" stroke="rgba(255,226,170,.4)" stroke-width="2" fill="none"/>${GAMES.map((g,i)=>{const x=50+i*100,on=S.done.includes(g.id),c=mix(['#ff3b4e','#ffa12e','#c45bff','#3fa0ff','#2fe08f','#ff7fc0'][i],'#ffffff',.12);return `<g transform="translate(${x} ${y(x).toFixed(1)})">${on?`<circle class="lit" cy="13" r="24" fill="${c}" opacity=".45"/>`:''}<rect x="-4" y="-2" width="8" height="7" rx="1.500" fill="#8a6430"/><path class="${on?'':'bg'}" d="M0 4C8 5 9 13 7 18 4.500 23 2 25.500 0 27-2 25.500-4.500 23-7 18-9 13-8 5 0 4z" ${on?`fill="${c}"`:''}/>${on?'<ellipse cx="-2.500" cy="11" rx="1.600" ry="4" fill="#fff" opacity=".9"/>':''}</g>`}).join('')}</svg>`};
@@ -1390,17 +1404,17 @@ R.secret=()=>{const u=S.sub;
  if(!u.open){stage.innerHTML=`<div class="inner calm seal"><p class="kick">Все шесть огней горят</p><h1 class="t foil">Письмо для вашего стола</h1>
   <button class="lt" id="lt" aria-label="Сломать печать и открыть послание"><img src="img/secret.webp" alt=""><i class="gl1"></i></button>
   <p class="lead">Сделайте погромче и соберитесь поближе</p></div>`;
-  const op=()=>{if(u.br)return;u.br=true;sfx('big');const l=$('#lt');l.classList.add('brk');setTimeout(()=>{sfx('fanfare');const r=l.getBoundingClientRect();LX.shock(r.left+r.width/2,r.top+r.height/2,innerWidth*.4);confetti(60);flash()},620);
+  const op=()=>{if(u.br)return;u.br=true;hit('secret');sfx('big');const l=$('#lt');l.classList.add('brk');setTimeout(()=>{sfx('fanfare');const r=l.getBoundingClientRect();LX.shock(r.left+r.width/2,r.top+r.height/2,innerWidth*.4);confetti(60);flash()},620);
    clip('secret','');vPlay();VID.pause();setTimeout(()=>{if(S.sub===u){u.open=true;render()}},1150)};
   $('#lt').onclick=op;ctrl({next:'Сломать печать',onNext:op});return}
  clip('secret','');
  stage.innerHTML=`<div class="cine" id="cine"><canvas class="amb" id="amb" width="24" height="14"></canvas><div class="sv" id="scr"></div><div class="shade"></div><canvas id="dust"></canvas><div class="frm"></div><i class="pp" aria-hidden="true"></i>
   <div class="sbar"><i id="sbi"></i></div><div class="wb" id="wb">Кодовое слово <b>Эмоция</b></div><div class="cues" id="cues"></div>
   <button class="cx" id="cx" aria-label="Закрыть послание"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.400" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>`;
- const box=$('#cues');let now=-1;const fin=()=>{if(S.sub!==u||$('.cend'))return;fireworks(5);confetti(160);$('#cine').insertAdjacentHTML('beforeend',`<div class="cend"><div class="cl"><img class="env" src="img/secret.webp" alt=""><h2 class="foil">С Новым 2027 годом!</h2><p>${esc(join(S.names))}, спасибо, что провели этот вечер вместе со мной.</p></div>
+ const box=$('#cues');let now=-1;const fin=()=>{if(S.sub!==u||$('.cend'))return;hit('end');fireworks(5);confetti(160);$('#cine').insertAdjacentHTML('beforeend',`<div class="cend"><div class="cl"><img class="env" src="img/secret.webp" alt=""><h2 class="foil">С Новым 2027 годом!</h2><p>${esc(join(S.names))}, спасибо, что провели этот вечер вместе со мной.</p></div>
   <div class="gcd"><div class="gt"><small>Кодовое слово</small><b class="foil">Эмоция</b><p>Напишите его мне в Telegram и заберите бесплатную консультацию по вашему будущему празднику.</p><a class="btn2 hot" id="cwr" href="${TGU}?text=%D0%AD%D0%BC%D0%BE%D1%86%D0%B8%D1%8F" target="_blank" rel="noopener">Написать Никите</a><span class="nk">@nikita_panzhensky</span></div><div class="qr">${QR}<small>Наведите камеру телефона</small></div></div>
   <div class="row"><button class="btn2" id="cagain">Посмотреть ещё раз</button><button class="btn2" id="cmenu">В меню</button></div></div>`);
-  $('#cagain').onclick=()=>{$('.cend').remove();VID.currentTime=0;vPlay()};$('#cmenu').onclick=()=>go(1)};
+  $('#cwr').addEventListener('click',()=>hit('write'));$('#cagain').onclick=()=>{$('.cend').remove();VID.currentTime=0;vPlay()};$('#cmenu').onclick=()=>go(1)};
  const words=t=>{let n=0;return t.split('|').map(l=>`<span class="ln">${l.split(' ').map(w=>`<i style="--n:${n++}">${esc(w)}</i>`).join(' ')}</span>`).join('')};
  const tm=t=>t.split('|').map(x=>{const[a,b]=x.split('@').length>2?['@'+x.split('@')[1],x.split('@')[2]]:x.split('@');return[a,+b]});
  const draw=c=>{const[a,,k,t]=c,k0=k.split(' ')[0];let h='';
@@ -1660,7 +1674,7 @@ addEventListener('keydown',e=>{const tg=document.activeElement&&document.activeE
 if('serviceWorker' in navigator&&!/claude\.ai|claudeusercontent/.test(location.host)&&location.protocol==='https:'){navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(r=>{const go=()=>r.active&&r.active.postMessage('precache');if(document.readyState==='complete')setTimeout(go,3000);else addEventListener('load',()=>setTimeout(go,3000))}).catch(()=>{})}
 
 /* ===== Запуск ===== */
-load();S.demo=0;S.music=true;
+load();S.demo=0;S.music=true;hit('open');
 const hot=window.claude&&window.claude.hot;
 if(hot&&hot.snapshot){hot.snapshot(()=>S);hot.ready?hot.ready(d=>{if(d&&Array.isArray(d.names)&&Array.isArray(d.done))Object.assign(S,d);S.demo=0;render()}):render()}
 else render();
