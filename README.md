@@ -1,1 +1,3 @@
-# vedushchiy
+# Ведущий за вашим столом
+
+Новогодний вечер с Никитой Панженским: https://nikita3131331.github.io/vedushchiy/
